@@ -35,6 +35,13 @@
 #
 #    get-solr.sh
 
+if [ -f /opt/sync_complete ]; then
+  pushd /home/ec2-user/nvme || exit
+  rm disk.tgz
+  tar -czvf disk.tgz -- *
+  aws s3 cp /home/ec2-user/nvme/disk.tgz s3://refguide-907063028408-us-east-1-an/nvme/
+  popd || exit
+fi
 
 SOLR_ACTION="none"  # by default continue with existing Solr server
 JJ_ACTION="none"    # by default assume JesterJ already running
@@ -190,6 +197,8 @@ if [ ! "200" == "$PROXY_STATUS" ]; then
   echo "browse the ref guide at http://localhost:8980/solr/latest"
   echo "search the directly at http://localhost:8980/search?q=localparams&fl=dc_title,id"
 else
+  cp src/main/html/search.html solr/code/solr/solr/solr-ref-guide/build/site
+  cp src/main/images/* solr/code/solr/solr/solr-ref-guide/build/site/_/img
   echo "Http proxy and static server already started."
   echo "search the ref guide at http://localhost:8980/"
   echo "browse the ref guide at http://localhost:8980/solr/latest"
