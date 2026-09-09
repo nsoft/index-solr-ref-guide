@@ -5,6 +5,10 @@
 # version available on github on the main branch. Solr will become available on ports
 # 8981 through 8984 and the ref guide should be searchable in a collection named
 
+# This script can be run regularly with a cron command such as
+#
+# */30 * * * * cd /home/ec2-user/nvme/index-solr-ref-guide && JAVA_11_HOME=/usr/lib/jvm/java-11-amazon-corretto.aarch64/ sudo -E -u ec2-user ./get-solr.sh > /var/log/cronscript.log 2>&1
+
 ### Pre-requisites
 #  - zookeeper accessible via localhost:2181
 #  - able to modify current directory
