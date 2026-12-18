@@ -2,6 +2,9 @@
 
 An example of using https://github.com/nsoft/jesterj[JesterJ] to index html, that hopefully grows to become more than at trivial example
 
+See it run here: http://refguide.jesterj.org:8980/ &nbsp; 
+image:https://badge.uptimerobot.com/psp/baaa32010cd257f32bd93f2573c6d166.svg?style=logo&theme=light[alt,link=https://stats.uptimerobot.com/R16fxn4zUI?utm_source=status_badge&utm_medium=referral] 
+
 [#_pre_requisites]
 == Pre-Requisites
 1. Linux/bash environment
