@@ -10,7 +10,7 @@
 # */30 * * * * cd /home/ec2-user/nvme/index-solr-ref-guide && JAVA_11_HOME=/usr/lib/jvm/java-11-amazon-corretto.aarch64/ sudo -E -u ec2-user ./get-solr.sh > /var/log/cronscript.log 2>&1
 
 ### Pre-requisites
-#  - zookeeper accessible via localhost:2181
+#  - zookeeper exists already configured at /home/ec2-user/apache-zookeeper-3.9.4-bin/bin (tweak for version diff)
 #  - able to modify current directory
 #  - current directory is the top of a checkout of https://github.com/nsoft/index-solr-ref-guide/
 #  - able to reach github with git clone or git pull command (no auth req)
@@ -39,6 +39,13 @@
 #
 #    get-solr.sh
 
+trap 'rm -f /home/ec2-user/nvme/get-solr.lock' EXIT
+
+if [ -f /home/ec2-user/nvme/get-solr.lock ]; then
+  exit 0
+fi
+touch /home/ec2-user/nvme/get-solr.lock
+
 if [ -f /opt/sync_complete ]; then
   pushd /home/ec2-user/nvme || exit
   rm disk.tgz
@@ -56,6 +63,7 @@ if [ -z "$JAVA_11_HOME" ]; then
 fi
 
 # pass -s to download or refresh Solr
+# pass -S to build solr (initial install usually)
 # pass -j to download and start JesterJ
 # pass -J to clone, build and start JesterJ
 # Note: -j and -J are mutually exclusive last one wins.
@@ -109,12 +117,27 @@ if [ "$SOLR_ACTION" = "build" ]; then
   fi
 fi
 
-SOLR_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8981/solr/admin/info/system)
 SOLR_INFO="unknown"
 ZK_HOST="unknown"
 
+ZK_PROC=$(lsof -i -n -P | grep LIST | grep 2181 | awk '{ print$2 }')
+
+if [ -z "$ZK_PROC" ]; then
+  echo "Starting Zookeeper at $(date)"
+  /home/ec2-user/nvme/apache-zookeeper-3.9.4-bin/bin/zkServer.sh start
+fi
+
+SOLR_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8981/solr/admin/info/system)
 if [ ! "200" == "$SOLR_STATUS" ]; then
-  echo "Solr not started or not allowing access to solr/admin/info"
+  echo "Solr not started or not allowing access to solr/admin/info attempting to restart"
+      pushd solr/cloud || exit
+      ./cloud.sh restart refguide-index
+      popd || exit
+      SOLR_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8981/solr/admin/info/system)
+fi
+
+if [ ! "200" == "$SOLR_STATUS" ]; then
+  echo "Unable to start solr or solr/admin/info is not parsing"
 else
   SOLR_INFO=$(curl -s http://localhost:8981/solr/admin/info/system?wt=json)
   ZK_HOST=$(echo "$SOLR_INFO" | jq -r .zkHost)
@@ -173,7 +196,7 @@ if [ "download" = "$JJ_ACTION" ]; then
   fi
 
   # Kill jesterj if it's still running
-  JJ_PROC=$(lsof -i -n -P | grep LIST | grep 9042 | awk '{ print$2 }')
+  JJ_PROC=$(lsof -i -n -P | grep LIST | grep 9042 | awk '{ print $2 }')
   if [ -n "$JJ_PROC" ]; then
     kill -9 "$JJ_PROC"
   fi
@@ -210,3 +233,11 @@ else
 fi
 
 echo "Solr Reference Guide should now match the latest head (SNAPSHOT) version"
+
+# finally, make sure JesterJ is running (i.e. we just started after reboot
+JJ_PROC=$(lsof -i -n -P | grep LIST | grep 9042 | awk '{ print $2 }')
+
+if [ -z "$JJ_PROC" ]; then
+  echo "Starting JesterJ at $(date)"
+  nohup "$JAVA_11_HOME"/bin/java -jar -DzkHost="$ZK_HOST" jesterj-ingest-1.0.0-node.jar build/libs/index-solr-ref-guide-1.0-SNAPSHOT-dep.jar solrrefguide s3cret > /dev/null &
+fi
